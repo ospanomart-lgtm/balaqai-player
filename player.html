@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>player</title>
+  <style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style>
+</head>
+<body>
+<!--
+  Страница плеера для режима APP_CONFIG.playerPageUrl.
+  Разместите её на любом https-сайте (например, GitHub Pages) и укажите адрес в config.js.
+  Принимает команды от приложения через postMessage и сообщает ему о событиях.
+-->
+<div id="p"></div>
+<script>
+  var params = new URLSearchParams(location.search);
+  var videoId = params.get('v') || '';
+  var player = null;
+  function send(msg) { if (window.parent !== window) window.parent.postMessage(msg, '*'); }
+  function onYouTubeIframeAPIReady() {
+    if (!/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) { send({ event: 'error', code: 'bad-id' }); return; }
+    player = new YT.Player('p', {
+      width: '100%', height: '100%', videoId: videoId,
+      playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
+        disablekb: 1, fs: 0, playsinline: 1, cc_load_policy: 0, hl: 'kk' },
+      events: {
+        onReady: function (e) { e.target.playVideo(); },
+        onStateChange: function (e) {
+          if (e.data === YT.PlayerState.ENDED) send({ event: 'ended' });
+          else if (e.data === YT.PlayerState.PAUSED) send({ event: 'paused', value: true });
+          else if (e.data === YT.PlayerState.PLAYING) send({ event: 'paused', value: false });
+        },
+        onError: function (e) { send({ event: 'error', code: e.data }); }
+      }
+    });
+    setInterval(function () {
+      if (player && player.getCurrentTime) send({ event: 'time', current: player.getCurrentTime(), duration: player.getDuration() });
+    }, 500);
+  }
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !player || !player.getPlayerState) return;
+    var d = e.data || {};
+    if (d.cmd === 'toggle') { if (player.getPlayerState() === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo(); }
+    else if (d.cmd === 'play') player.playVideo();
+    else if (d.cmd === 'pause') player.pauseVideo();
+    else if (d.cmd === 'seek') player.seekTo(Math.max(0, player.getCurrentTime() + (+d.delta || 0)), true);
+  });
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
